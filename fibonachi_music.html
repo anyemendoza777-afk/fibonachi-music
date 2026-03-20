@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sintetizador Fibonacci Pro</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #03dac6; /* Cambiado a un tono cyan técnico */
+            --accent-hover: #00b3a3;
+            --btn-copy: #bb86fc;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 2rem 0;
+        }
+
+        .container {
+            background-color: var(--panel-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 550px;
+        }
+
+        h1 { text-align: center; color: var(--accent-color); margin-top: 0; }
+
+        .control-group { margin-bottom: 1.2rem; display: flex; flex-direction: column; }
+        label { margin-bottom: 0.4rem; font-weight: 600; font-size: 0.9rem; }
+        
+        select, input[type="range"] {
+            width: 100%; padding: 0.6rem; border-radius: 6px;
+            background: #2c2c2c; border: 1px solid #444; color: white; font-size: 1rem;
+            box-sizing: border-box;
+        }
+
+        .buttons { display: flex; gap: 1rem; margin-top: 1.5rem; }
+        button {
+            flex: 1; padding: 0.8rem; border: none; border-radius: 6px;
+            font-size: 1rem; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+
+        #playBtn { background-color: var(--accent-color); color: #000; }
+        #playBtn:hover { background-color: var(--accent-hover); }
+        #stopBtn { background-color: #cf6679; color: #000; }
+        #stopBtn:hover { background-color: #b35565; }
+        
+        .display-area {
+            margin-top: 1.5rem; text-align: center; padding: 1rem;
+            background: #000; border-radius: 8px; font-family: monospace;
+            font-size: 1.1rem;
+        }
+        .note-name { color: var(--accent-color); font-size: 1.8rem; font-weight: bold; }
+
+        /* Estilos de la bitácora (Log) */
+        .log-section {
+            margin-top: 1.5rem; border-top: 1px solid #444; padding-top: 1.5rem;
+        }
+        #sequenceLog {
+            width: 100%; height: 100px; background: #000; color: #a5d6a7;
+            font-family: monospace; padding: 0.5rem; border-radius: 6px;
+            border: 1px solid #444; resize: vertical; box-sizing: border-box;
+            margin-bottom: 0.5rem;
+        }
+        .log-buttons { display: flex; gap: 0.5rem; }
+        .btn-small { padding: 0.5rem; font-size: 0.9rem; flex: 1; }
+        #copyBtn { background-color: var(--btn-copy); color: #000; }
+        #clearBtn { background-color: #555; color: #fff; }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Sintetizador Fibonacci Pro</h1>
+        
+        <div class="control-group">
+            <label for="scale">Asignación de Notas (Escala)</label>
+            <select id="scale">
+                <option value="pentatonic">Pentatónica Menor de La</option>
+                <option value="diatonic">Mayor Diatónica de Do</option>
+                <option value="arpeggio">Arpegio Mayor de Do</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="instrument">Instrumento (Síntesis)</label>
+            <select id="instrument">
+                <optgroup label="Ondas Simples (Nativas)">
+                    <option value="sine">Seno (Flauta suave)</option>
+                    <option value="triangle">Triángulo (Campana dulce)</option>
+                    <option value="sawtooth">Diente de Sierra (Sintetizador clásico)</option>
+                    <option value="square">Cuadrada (Consola 8-bit)</option>
+                </optgroup>
+                <optgroup label="Síntesis Aditiva (Fourier)">
+                    <option value="organ">Órgano de Iglesia</option>
+                    <option value="epiano">Piano Eléctrico (Rhodes style)</option>
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="tempo">Velocidad: <span id="tempoVal">250</span> ms</label>
+            <input type="range" id="tempo" min="50" max="1000" value="250" step="10">
+        </div>
+
+        <div class="control-group">
+            <label for="volume">Volumen: <span id="volVal">50</span>%</label>
+            <input type="range" id="volume" min="0" max="100" value="50">
+        </div>
+
+        <div class="display-area">
+            <div>F(<span id="fibIndex">0</span>) = <span id="fibDisplay">0</span></div>
+            <div class="note-name" id="noteDisplay">-</div>
+        </div>
+
+        <div class="buttons">
+            <button id="playBtn">Reproducir</button>
+            <button id="stopBtn">Detener</button>
+        </div>
+
+        <div class="log-section">
+            <label for="sequenceLog">Secuencia de Notas Generada:</label>
+            <textarea id="sequenceLog" readonly placeholder="Las notas aparecerán aquí..."></textarea>
+            <div class="log-buttons">
+                <button id="copyBtn" class="btn-small">Copiar Secuencia</button>
+                <button id="clearBtn" class="btn-small">Limpiar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURACIÓN MUSICAL ---
+        const scales = {
+            pentatonic: [
+                { f: 220.00, n: "A3" }, { f: 261.63, n: "C4" }, { f: 293.66, n: "D4" }, 
+                { f: 329.63, n: "E4" }, { f: 392.00, n: "G4" }, { f: 440.00, n: "A4" },
+                { f: 523.25, n: "C5" }
+            ],
+            diatonic: [
+                { f: 261.63, n: "C4" }, { f: 293.66, n: "D4" }, { f: 329.63, n: "E4" }, 
+                { f: 349.23, n: "F4" }, { f: 392.00, n: "G4" }, { f: 440.00, n: "A4" }, 
+                { f: 493.88, n: "B4" }
+            ],
+            arpeggio: [
+                { f: 261.63, n: "C4" }, { f: 329.63, n: "E4" }, { f: 392.00, n: "G4" },
+                { f: 523.25, n: "C5" }, { f: 659.25, n: "E5" }
+            ]
+        };
+
+        // --- 2. VARIABLES DE ESTADO ---
+        let audioCtx;
+        let isPlaying = false;
+        let playInterval;
+        
+        let fibIndexCounter = 1;
+        let fibA = 0n;
+        let fibB = 1n;
+        
+        let sequenceArray = []; // Array para guardar la bitácora
+
+        // Elementos del DOM
+        const ui = {
+            scale: document.getElementById('scale'),
+            inst: document.getElementById('instrument'),
+            tempo: document.getElementById('tempo'),
+            vol: document.getElementById('volume'),
+            tempoVal: document.getElementById('tempoVal'),
+            volVal: document.getElementById('volVal'),
+            fibDisplay: document.getElementById('fibDisplay'),
+            fibIndex: document.getElementById('fibIndex'),
+            noteDisplay: document.getElementById('noteDisplay'),
+            log: document.getElementById('sequenceLog')
+        };
+
+        ui.tempo.addEventListener('input', (e) => ui.tempoVal.textContent = e.target.value);
+        ui.vol.addEventListener('input', (e) => ui.volVal.textContent = e.target.value);
+
+        // --- 3. MOTOR DE AUDIO Y SÍNTESIS ---
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // Función para crear ondas personalizadas usando Series de Fourier
+        function getCustomWave(type) {
+            let real, imag;
+            if (type === 'organ') {
+                // Armónicos fuertes en octavas y quintas (Típico de un órgano drawbar)
+                real = new Float32Array([0, 1, 0.8, 0, 0.6, 0, 0.4, 0, 0.2]);
+            } else if (type === 'epiano') {
+                // Fundamentales fuertes, pocos armónicos agudos
+                real = new Float32Array([0, 1, 0.4, 0.1, 0.05, 0.01]);
+            }
+            imag = new Float32Array(real.length); // Fases en 0
+            return audioCtx.createPeriodicWave(real, imag);
+        }
+
+        function playTone(frequency, instrumentType, durationMs, volumePct) {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            // Asignación de onda (Nativa vs Custom)
+            if (['sine', 'square', 'sawtooth', 'triangle'].includes(instrumentType)) {
+                oscillator.type = instrumentType;
+            } else {
+                oscillator.setPeriodicWave(getCustomWave(instrumentType));
+            }
+            
+            oscillator.frequency.value = frequency;
+            
+            // Compresión básica de volumen según la cantidad de armónicos
+            let masterVol = volumePct / 100;
+            if(instrumentType === 'organ') masterVol *= 0.6; // Los órganos suman mucha ganancia
+            
+            const durationSec = durationMs / 1000;
+            const currentTime = audioCtx.currentTime;
+
+            // Envolvente de volumen (Attack, Release)
+            gainNode.gain.setValueAtTime(0, currentTime);
+            gainNode.gain.linearRampToValueAtTime(masterVol, currentTime + 0.05);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + durationSec);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start(currentTime);
+            oscillator.stop(currentTime + durationSec);
+        }
+
+        // --- 4. LÓGICA DE SECUENCIA Y BITÁCORA ---
+        function nextStep() {
+            const currentScale = scales[ui.scale.value];
+            const mod = BigInt(currentScale.length);
+            
+            const currentFib = fibA;
+            const nextFib = fibA + fibB;
+            fibA = fibB;
+            fibB = nextFib;
+
+            const noteIndex = Number(currentFib % mod);
+            const noteData = currentScale[noteIndex];
+
+            // UI
+            let displayStr = currentFib.toString();
+            if (displayStr.length > 10) displayStr = displayStr.substring(0, 4) + "...(" + displayStr.length + " díg)";
+            
+            ui.fibIndex.textContent = fibIndexCounter;
+            ui.fibDisplay.textContent = displayStr;
+            ui.noteDisplay.textContent = noteData.n;
+
+            // Log de Secuencia
+            sequenceArray.push(noteData.n);
+            ui.log.value = sequenceArray.join(' - ');
+            ui.log.scrollTop = ui.log.scrollHeight; // Auto-scroll hacia abajo
+
+            fibIndexCounter++;
+
+            // Reproducir sonido
+            const tempoMs = parseInt(ui.tempo.value);
+            const volume = parseInt(ui.vol.value);
+            const instrument = ui.inst.value;
+            
+            playTone(noteData.f, instrument, tempoMs * 0.8, volume);
+
+            if (isPlaying) playInterval = setTimeout(nextStep, tempoMs);
+        }
+
+        // --- 5. CONTROLADORES DE EVENTOS ---
+        document.getElementById('playBtn').addEventListener('click', () => {
+            if (isPlaying) return;
+            initAudio();
+            isPlaying = true;
+            fibA = 1n; 
+            fibB = 1n;
+            fibIndexCounter = 1;
+            nextStep();
+        });
+
+        document.getElementById('stopBtn').addEventListener('click', () => {
+            isPlaying = false;
+            clearTimeout(playInterval);
+        });
+
+        // Botones de la Bitácora
+        document.getElementById('copyBtn').addEventListener('click', () => {
+            if (sequenceArray.length === 0) return;
+            navigator.clipboard.writeText(sequenceArray.join(' ')).then(() => {
+                const originalText = document.getElementById('copyBtn').innerText;
+                document.getElementById('copyBtn').innerText = "¡Copiado!";
+                setTimeout(() => document.getElementById('copyBtn').innerText = originalText, 1500);
+            }).catch(err => {
+                console.error('Error al copiar: ', err);
+                alert("No se pudo copiar al portapapeles.");
+            });
+        });
+
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            sequenceArray = [];
+            ui.log.value = "";
+            ui.fibIndex.textContent = "0";
+            ui.fibDisplay.textContent = "0";
+            ui.noteDisplay.textContent = "-";
+        });
+    </script>
+</body>
+</html>
